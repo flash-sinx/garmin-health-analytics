@@ -15,3 +15,4 @@ jobs:
           java-version: '21'
       - run: java src/GarminFetch.java --self-test
       - run: java src/GarminAnalytics.java --self-test
+      - run: java src/GarminDashboard.java --self-test
