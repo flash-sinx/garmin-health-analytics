@@ -28,3 +28,8 @@ output/
 .env
 *.fit
 *.json
+
+# Generated private analytics
+analytics-output/
+*.env
+.env.*
