@@ -33,3 +33,8 @@ output/
 analytics-output/
 *.env
 .env.*
+
+# Generated private dashboard (never commit health data)
+Garmin_Private_Dashboard.html
+garmin-dashboard.html
+dashboard-output/
