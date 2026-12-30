@@ -48,3 +48,13 @@ Review Garmin's terms and API documentation before deploying.
 - Official setup: https://developer.garmin.com/gc-developer-program/personal/personal-api/
 - Official FAQ: https://developer.garmin.com/gc-developer-program/personal/personal-faq/
 - Swagger: https://developer.garmin.com/gc-developer-program/personal/swagger-docs/
+
+## Offline dashboard
+
+Generate a private, self-contained dashboard after normalization:
+
+```sh
+java src/GarminDashboard.java analytics-output/daily.csv dashboard-output/garmin-dashboard.html
+```
+
+Open the HTML file locally. It contains the selected personal measurements and makes no external network requests. Do not commit, publish or share generated dashboards. Date filters, sleep timing, rolling averages, and recovery scatterplots are interactive. The descriptive baseline band uses the middle 50% of valid observations in the 28 days before the selected date range (minimum 14). Pearson correlations are suppressed below 14 valid pairs. Sleep local clock values are expressed as hours after noon to keep evening and post-midnight times adjacent; shift work may cross this anchor. Dashboard rendering is also supported from multiple archived snapshots by passing them to GarminAnalytics first.
