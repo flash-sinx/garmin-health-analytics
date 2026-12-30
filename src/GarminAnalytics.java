@@ -13,6 +13,7 @@ public class GarminAnalytics {
     private static final long MAX_BYTES = 32L * 1024 * 1024;
     enum Metric {
         SLEEP_HOURS("Sleep duration", "h"), SLEEP_SCORE("Sleep score", "/100"),
+        BEDTIME_AFTER_NOON("Sleep start (hours after noon)", "h"), WAKE_AFTER_NOON("Sleep end (hours after noon)", "h"),
         HRV("Overnight HRV", "ms"), RESTING_HR("Resting heart rate", "bpm"),
         SLEEP_RESPIRATION("Sleep respiration", "breaths/min"), STEPS("Steps", "steps"),
         STRESS("Average Garmin stress", "/100"), BB_MAX("Daily Body Battery max", "/100"),
@@ -64,6 +65,13 @@ public class GarminAnalytics {
     static Double positive(Double d) { return d != null && d > 0 ? d : null; }
     static Double score(Double d) { return d != null && d >= 0 && d <= 100 ? d : null; }
     static Double scaled(Double d, double factor) { return d == null ? null : d * factor; }
+    // Garmin's "local" epoch timestamps encode local wall clock milliseconds.
+    // Anchor at noon so late-evening and post-midnight bedtimes remain adjacent.
+    static Double clockAfterNoon(Double millis) {
+        if (millis == null || !Double.isFinite(millis) || millis <= 0) return null;
+        LocalTime t = Instant.ofEpochMilli(millis.longValue()).atOffset(ZoneOffset.UTC).toLocalTime();
+        return ((t.toSecondOfDay()/3600.0)-12+24)%24;
+    }
     static boolean isTrue(Object obj, String key) { return Boolean.TRUE.equals(field(obj, key)); }
     static void ingest(Dataset ds, String name, String json) {
         var match = FILE.matcher(name);
@@ -90,6 +98,9 @@ public class GarminAnalytics {
                     // Sleep score/respiration are meaningful only when a sleep duration exists.
                     if (positive(number(row, "sleepTimeSeconds")) != null) {
                         ds.put(date, end, 2, Metric.SLEEP_SCORE, score(number(row, "sleepScores", "overall", "value")));
+                        // Timing must be derived from a recorded sleep window, never from missing placeholders.
+                        ds.put(date, end, 2, Metric.BEDTIME_AFTER_NOON, clockAfterNoon(number(row, "sleepStartTimestampLocal")));
+                        ds.put(date, end, 2, Metric.WAKE_AFTER_NOON, clockAfterNoon(number(row, "sleepEndTimestampLocal")));
                         ds.put(date, end, 2, Metric.SLEEP_RESPIRATION, positive(number(row, "averageRespirationValue")));
                     }
                 }
@@ -219,7 +230,7 @@ public class GarminAnalytics {
         md.append("\n## Data quality and limitations\n\n")
           .append("- Dates with at least 30% uncategorized stress time: ").append(flags.isEmpty()?"none observed":flags).append(". This is a heuristic, not verified watch-wear time.\n")
           .append("- Garmin-derived heart rate/HRV and respiration depend on optical sensor quality. Stress, Body Battery, sleep stages/scores are algorithmic estimates. The report is not a medical assessment.\n")
-          .append("- Activity FIT files, VO2 max by sport, sleep timing consistency and anomaly classification are not included in this version.\n");
+          .append("- Sleep start/end are local wall-clock hours after noon (12 corresponds to midnight); daytime sleep can cross the anchor. Activity FIT files, VO2 max by sport and anomaly classification are not included in this version.\n");
         Files.writeString(target.resolve("summary.md"),md);
     }
     static void selfTest() throws Exception {
@@ -234,6 +245,8 @@ public class GarminAnalytics {
            throw new AssertionError("Deduplication, null, zero or partial-day test failed");
         var s=stats(List.of(1.0,3.0,5.0,7.0));
         if(s.mean!=4||s.median!=4) throw new AssertionError("Statistics test failed");
+        var local = Instant.parse("2025-01-01T01:30:00Z").toEpochMilli();
+        if(clockAfterNoon((double)local)!=13.5) throw new AssertionError("Sleep clock anchor failed");
         if(correlation(ds,Metric.HRV,Metric.STEPS,LocalDate.parse("2025-01-01"),LocalDate.parse("2025-01-02")).r!=null)
             throw new AssertionError("Correlation gate failed");
         Path out=Files.createTempDirectory("garmin-synthetic-report");
